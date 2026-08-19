@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LCC — Mill Data Collection</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="/config.js"></script>
+<style>
+  :root{
+    --bg:#F2F5F5; --panel:#FFFFFF; --ink:#151A1D; --ink-soft:#5C6870; --ink-faint:#94A0A6;
+    --line:#E1E7E8; --primary:#134E48; --primary-dark:#0D3934; --primary-soft:#E1EEEB;
+    --brass:#9C5A2E; --brass-soft:#F3E7DA; --success:#2B7A54; --success-soft:#E4F2EA;
+    --danger:#B23B30; --danger-soft:#FAEAE8; --warning:#B8860B; --warning-soft:#FFF8DC;
+    --radius:14px;
+    --shadow-sm:0 1px 2px rgba(20,30,30,0.05), 0 1px 1px rgba(20,30,30,0.03);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:'Inter',sans-serif;-webkit-font-smoothing:antialiased;}
+  h1,h2,h3,.brand,.step-label,.gen-btn,.confirm-btn,.next-btn{font-family:'Plus Jakarta Sans',sans-serif;}
+
+  .topbar{position:sticky;top:0;z-index:60;background:#FFFFFFF2;backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:13px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;}
+  .brand .mark{width:26px;height:26px;border-radius:7px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;font-family:'Fraunces',serif;}
+  .status-cluster{display:flex;gap:20px;align-items:center;font-size:12px;color:var(--ink-soft);}
+  .db-status{display:inline-flex;align-items:center;gap:6px;}
+  .db-status .dot{width:8px;height:8px;border-radius:50%;background:var(--ink-faint);}
+  .db-status.connected .dot{background:var(--success);}
+  .autosave-indicator{display:inline-flex;align-items:center;gap:6px;}
+  .autosave-indicator .pulse{width:6px;height:6px;border-radius:50%;background:var(--success);animation:pulse 1.8s infinite;}
+  .autosave-indicator.saving .pulse{background:var(--warning);animation:none;}
+  .autosave-indicator.error .pulse{background:var(--danger);animation:none;}
+  @keyframes pulse{0%{opacity:1;}50%{opacity:0.25;}100%{opacity:1;}}
+
+  .app-shell{display:flex;max-width:1120px;margin:0 auto;align-items:flex-start;gap:36px;padding:36px 20px 100px;}
+  .rail{width:220px;flex-shrink:0;position:sticky;top:78px;}
+  .rail-line{position:relative;padding-left:6px;}
+  .rail-line::before{content:"";position:absolute;left:15px;top:14px;bottom:14px;width:2px;background:var(--line);}
+  .rail-step{position:relative;display:flex;gap:14px;padding:14px 4px;cursor:pointer;opacity:0.55;transition:opacity 0.2s;}
+  .rail-step:hover{opacity:0.85;}.rail-step.active{opacity:1;}.rail-step.done{opacity:1;}
+  .rail-step.hidden{display:none;}
+  .rail-node{width:32px;height:32px;border-radius:50%;background:#fff;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:600;color:var(--ink-faint);flex-shrink:0;z-index:1;}
+  .rail-step.active .rail-node{border-color:var(--brass);color:var(--brass);background:var(--brass-soft);}
+  .rail-step.done .rail-node{border-color:var(--success);color:#fff;background:var(--success);}
+  .rail-step.done .rail-node::after{content:"✓";}.rail-step.done .rail-node span{display:none;}
+  .rail-text .step-label{font-weight:700;font-size:13.5px;color:var(--ink);}.rail-text .step-desc{font-size:11.5px;color:var(--ink-soft);margin-top:1px;}
+
+  .content{flex:1;min-width:0;}
+  .step-panel{display:none;animation:fadeUp 0.35s ease;}.step-panel.active{display:block;}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+  .hero{margin-bottom:22px;}.hero .eyebrow{font-size:11.5px;text-transform:uppercase;letter-spacing:0.09em;color:var(--brass);font-weight:700;margin-bottom:6px;}
+  .hero h1{font-family:'Fraunces',serif;font-size:30px;font-weight:600;margin:0 0 6px;}.hero p{margin:0;color:var(--ink-soft);font-size:14px;}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px 26px;margin-bottom:18px;box-shadow:var(--shadow-sm);}
+  .panel h2{font-size:13px;text-transform:uppercase;letter-spacing:0.06em;color:var(--primary);margin:0 0 16px;padding-bottom:11px;border-bottom:2px solid var(--primary-soft);font-weight:700;display:flex;align-items:center;justify-content:space-between;}
+  .editable-tag{font-size:10.5px;background:var(--primary-soft);color:var(--primary);padding:3px 9px;border-radius:20px;font-weight:600;text-transform:none;}
+
+  .field-row{display:grid;grid-template-columns:1fr 1fr;gap:16px 20px;margin-bottom:16px;}
+  .field-row.single{grid-template-columns:1fr;}.field-row.three{grid-template-columns:1fr 1fr 1fr;}.field-row.four{grid-template-columns:1fr 1fr 1fr 1fr;}
+  @media(max-width:640px){.field-row,.field-row.three,.field-row.four{grid-template-columns:1fr;}}
+  .field label{display:block;font-size:12.5px;font-weight:600;color:var(--ink);margin-bottom:6px;}
+  .field label .req{color:var(--danger);margin-left:2px;}
+  input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;font-family:'IBM Plex Mono',monospace;font-size:13.5px;color:var(--ink);background:#FCFDFD;text-overflow:ellipsis;}
+  input:focus,select:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft);}
+  input[disabled],select[disabled]{background:#F1F3F3;color:var(--ink-faint);}
+
+  .customer-list{max-height:250px;overflow-y:auto;border:1px solid var(--line);border-radius:9px;margin-bottom:16px;}
+  .customer-item{padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer;transition:background 0.15s;}
+  .customer-item:hover{background:var(--primary-soft);}
+  .customer-item.selected{background:var(--success-soft);border-left:3px solid var(--success);}
+  .customer-item .name{font-weight:600;}.customer-item .meta{font-size:11px;color:var(--ink-soft);margin-top:2px;}
+
+  .contact-block,.machine-block{border:1px solid var(--line);border-radius:11px;padding:16px 18px;margin-bottom:12px;position:relative;background:#FBFCFC;}
+  .contact-block.deleted,.machine-block.deleted{opacity:0.4;background:#fef2f2;border-color:var(--danger);}
+  .contact-block .key-tag{font-size:10.5px;background:var(--brass-soft);color:var(--brass);padding:2px 8px;border-radius:20px;font-weight:600;margin-left:8px;}
+  .existing-tag{font-size:10px;background:var(--success-soft);color:var(--success);padding:2px 8px;border-radius:20px;font-weight:600;margin-left:8px;}
+  .new-tag{font-size:10px;background:var(--brass-soft);color:var(--brass);padding:2px 8px;border-radius:20px;font-weight:600;margin-left:8px;}
+  .block-actions{position:absolute;top:14px;right:16px;display:flex;gap:8px;}
+  .btn-delete{background:var(--danger-soft);color:var(--danger);border:none;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;}
+  .btn-delete:hover{background:var(--danger);color:#fff;}
+  .btn-restore{background:var(--success-soft);color:var(--success);border:none;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;}
+  .btn-restore:hover{background:var(--success);color:#fff;}
+  .add-btn{background:var(--primary-soft);color:var(--primary);border:1.5px dashed var(--primary);border-radius:9px;padding:10px 18px;font-weight:700;font-size:13px;cursor:pointer;}
+  .add-btn:hover{background:#D2E6E2;}
+
+  .machines-count-panel{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;}.machines-count-panel .field{max-width:200px;}
+  .gen-btn,.next-btn{background:var(--primary);color:#fff;border:none;border-radius:9px;padding:11px 20px;font-weight:700;font-size:14px;cursor:pointer;}
+  .gen-btn:hover,.next-btn:hover{background:var(--primary-dark);}
+  .section-label{font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:var(--brass);font-weight:700;margin-bottom:9px;margin-top:16px;display:flex;align-items:center;justify-content:space-between;}
+  .nav-bar{display:flex;align-items:center;justify-content:space-between;margin-top:26px;}
+  .back-btn{background:none;border:1.5px solid var(--line);color:var(--ink-soft);border-radius:9px;padding:11px 20px;font-weight:600;font-size:13.5px;cursor:pointer;}
+
+  /* Wire Parts */
+  .wire-section{margin-top:16px;border-top:1px dashed var(--line);padding-top:16px;}
+  .wire-row{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;background:#FBFCFC;position:relative;}
+  .wire-row.deleted{opacity:0.4;background:#fef2f2;}
+  .wire-row-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+  .wire-row-head .name{font-weight:700;font-size:13px;color:var(--ink);}
+  .wire-row-actions{display:flex;align-items:center;gap:8px;}
+  .not-fitted{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-soft);}
+  .wire-row-fields{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;}
+  .wire-row-fields select{min-width:0;width:100%;}
+  .wire-row-spec{grid-column:1/-1;margin-top:4px;}
+  .wire-row-spec select{width:100%;font-size:12px;}
+  @media(max-width:640px){.wire-row-fields{grid-template-columns:1fr 1fr;}}
+  .wire-row-fields .field label{font-size:11px;font-weight:500;color:var(--ink-soft);}
+  .add-wire-btn{background:var(--brass-soft);color:var(--brass);border:1.5px dashed var(--brass);border-radius:8px;padding:8px 14px;font-weight:600;font-size:12px;cursor:pointer;}
+  .add-wire-btn:hover{background:#EBD9C8;}
+  .view-parts-btn{background:var(--primary);color:#fff;border:none;border-radius:8px;padding:8px 16px;font-weight:600;font-size:12px;cursor:pointer;transition:all 0.2s;}
+  .view-parts-btn:hover{background:var(--primary-dark);}
+  .btn-remove-wire{background:var(--danger-soft);color:var(--danger);border:none;padding:3px 8px;border-radius:4px;font-size:10px;font-weight:600;cursor:pointer;}
+
+  /* Products */
+  .product-section{border:1px solid var(--primary-soft);border-radius:10px;padding:14px;background:var(--primary-soft);margin-top:12px;}
+  .product-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;}
+  .product-tag{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);padding:5px 10px;border-radius:6px;font-size:12px;}
+  .product-tag .remove-product{background:none;border:none;color:var(--danger);cursor:pointer;font-size:14px;padding:0;line-height:1;}
+  .add-product-row{display:flex;gap:8px;flex-wrap:wrap;}
+  .add-product-row select,.add-product-row input{flex:1;min-width:300px;padding:8px 10px;font-size:12px;}
+  .add-product-btn{background:var(--primary);color:#fff;border:none;border-radius:6px;padding:8px 14px;font-weight:600;font-size:12px;cursor:pointer;white-space:nowrap;}
+
+  /* Status Badge */
+  .status-badge{font-size:10px;padding:3px 8px;border-radius:12px;font-weight:600;text-transform:uppercase;}
+  .status-badge.active{background:var(--success-soft);color:var(--success);}
+  .status-badge.inactive{background:var(--danger-soft);color:var(--danger);}
+
+  /* Review */
+  .review-block{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px 24px;margin-bottom:16px;}
+  .review-block h3{font-size:13px;text-transform:uppercase;letter-spacing:0.05em;color:var(--primary);margin:0 0 14px;padding-bottom:9px;border-bottom:2px solid var(--primary-soft);font-weight:700;}
+  .review-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px 20px;}
+  .review-item .lbl{font-size:10.5px;text-transform:uppercase;color:var(--ink-faint);}.review-item .val{font-family:'IBM Plex Mono',monospace;font-size:13.5px;margin-top:3px;}
+  .confirm-btn{background:var(--success);color:#fff;border:none;border-radius:9px;padding:11px 24px;font-weight:700;font-size:14px;cursor:pointer;}
+  .confirm-btn:hover{background:#215F3F;}
+  .loading{text-align:center;padding:20px;color:var(--ink-soft);}
+  .summary-box{background:var(--success-soft);border:1px solid var(--success);border-radius:9px;padding:16px;margin-bottom:16px;}
+  .summary-box h4{margin:0 0 8px;color:var(--success);}
+
+  /* Toast */
+  .toast{position:fixed;bottom:24px;right:24px;background:var(--ink);color:#fff;padding:12px 20px;border-radius:10px;font-size:13px;font-weight:500;z-index:100;opacity:0;transform:translateY(20px);transition:all 0.3s ease;}
+  .toast.show{opacity:1;transform:translateY(0);}
+  .toast.error{background:var(--danger);}
+  .toast.success{background:var(--success);}
+
+  /* Modal */
+  .modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);display:none;align-items:center;justify-content:center;z-index:200;}
+  .modal-overlay.show{display:flex;}
+  .modal{background:var(--panel);border-radius:var(--radius);padding:32px 40px;max-width:420px;width:90%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,0.2);animation:modalIn 0.3s ease;}
+  @keyframes modalIn{from{opacity:0;transform:scale(0.9);}to{opacity:1;transform:scale(1);}}
+  .modal-icon{width:56px;height:56px;border-radius:50%;background:var(--success-soft);color:var(--success);font-size:28px;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;}
+  .modal-icon.error{background:var(--danger-soft);color:var(--danger);}
+  .modal h3{font-family:'Plus Jakarta Sans',sans-serif;font-size:20px;margin:0 0 12px;color:var(--ink);}
+  .modal p{color:var(--ink-soft);font-size:14px;line-height:1.6;margin:0 0 24px;white-space:pre-line;}
+  .btn-modal{background:var(--primary);color:#fff;border:none;border-radius:9px;padding:12px 32px;font-weight:700;font-size:14px;cursor:pointer;font-family:'Plus Jakarta Sans',sans-serif;}
+  .btn-modal:hover{background:var(--primary-dark);}
+
+  @media(max-width:860px){.app-shell{flex-direction:column;gap:20px;}.rail{width:100%;position:static;}.rail-line{display:flex;overflow-x:auto;}.rail-line::before{display:none;}.rail-step{flex-direction:column;align-items:center;text-align:center;min-width:80px;}.rail-text .step-desc{display:none;}}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand"><span class="mark">LC</span> LCC · Mill Data Collection</div>
+  <div class="status-cluster">
+    <span class="autosave-indicator" id="autosaveIndicator">
+      <span class="pulse"></span>
+      <span id="autosaveStatus">Ready</span>
+    </span>
+    <span class="db-status" id="dbStatus"><span class="dot"></span> <span id="dbStatusText">Connecting...</span></span>
+  </div>
+</div>
+
+<div class="app-shell">
+  <div class="rail">
+    <div class="rail-line" id="railLine">
+      <div class="rail-step" data-step="0" id="railStep0" onclick="goToStep(0)">
+        <div class="rail-node"><span>0</span></div>
+        <div class="rail-text"><div class="step-label">Select Customer</div><div class="step-desc">Search DB</div></div>
+      </div>
+      <div class="rail-step active" data-step="1" onclick="goToStep(1)">
+        <div class="rail-node"><span>1</span></div>
+        <div class="rail-text"><div class="step-label">Mill Details</div><div class="step-desc">Master data</div></div>
+      </div>
+      <div class="rail-step" data-step="2" onclick="goToStep(2)">
+        <div class="rail-node"><span>2</span></div>
+        <div class="rail-text"><div class="step-label">Contacts</div><div class="step-desc">People</div></div>
+      </div>
+      <div class="rail-step" data-step="3" onclick="goToStep(3)">
+        <div class="rail-node"><span>3</span></div>
+        <div class="rail-text"><div class="step-label">Machines</div><div class="step-desc">Cards & parts</div></div>
+      </div>
+      <div class="rail-step" data-step="4" onclick="goToStep(4)">
+        <div class="rail-node"><span>4</span></div>
+        <div class="rail-text"><div class="step-label">Review</div><div class="step-desc">Save to DB</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- STEP 0: SELECT CUSTOMER -->
+    <div class="step-panel" id="step0">
+      <div class="hero">
+        <div class="eyebrow">Select Customer</div>
+        <h1>Search Customers</h1>
+        <p>Search and select a customer to manage their data.</p>
+      </div>
+      <div class="panel">
+        <h2>Search <span class="editable-tag" id="customerCount">Loading...</span></h2>
+        <div class="field-row">
+          <div class="field"><label>Branch</label><select id="branchFilter" onchange="loadCustomers()"><option value="">All</option></select></div>
+          <div class="field"><label>Search</label><input type="text" id="customerSearch" placeholder="Name or code..." oninput="loadCustomers()"></div>
+        </div>
+        <div class="customer-list" id="customerList"><div class="loading">Loading...</div></div>
+      </div>
+      <div class="nav-bar"><div></div><button class="next-btn" id="selectCustomerBtn" onclick="proceedWithCustomer()" disabled>Select & Continue</button></div>
+    </div>
+
+    <!-- STEP 1: MILL DETAILS -->
+    <div class="step-panel active" id="step1">
+      <div class="hero">
+        <div class="eyebrow">Step 1 of 4</div>
+        <h1 id="millName">Mill Details</h1>
+        <p>Review and update mill information.</p>
+      </div>
+      <div class="panel">
+        <h2>Mill & Master Details</h2>
+        <div class="field-row">
+          <div class="field"><label>Mill / Company Name</label><input type="text" id="inp_millName" disabled></div>
+          <div class="field"><label>Customer Number</label><input type="text" id="inp_custNumber" disabled></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Location</label><input type="text" id="inp_location" disabled></div>
+          <div class="field"><label>Branch</label><input type="text" id="inp_branchName" disabled></div>
+        </div>
+        <div class="field-row single">
+          <div class="field"><label>Engineer</label><input type="text" id="inp_engineer" disabled></div>
+        </div>
+        <div class="field-row three">
+          <div class="field"><label>Spindles</label><input type="number" id="inp_spindles" placeholder="0" onchange="markChanged()"></div>
+          <div class="field"><label>Rotors</label><input type="number" id="inp_rotors" placeholder="0" onchange="markChanged()"></div>
+          <div class="field"><label>Airjet</label><input type="number" id="inp_airjet" placeholder="0" onchange="markChanged()"></div>
+        </div>
+      </div>
+      <div class="nav-bar">
+        <button class="back-btn" id="backToSearch" onclick="goToStep(0)" style="display:none;">Change Customer</button>
+        <button class="next-btn" onclick="goToStep(2)">Continue to Contacts</button>
+      </div>
+    </div>
+
+    <!-- STEP 2: CONTACTS -->
+    <div class="step-panel" id="step2">
+      <div class="hero">
+        <div class="eyebrow">Step 2 of 4</div>
+        <h1>Contact Persons</h1>
+        <p>Manage contacts for this mill. You can add, edit, or delete contacts.</p>
+      </div>
+      <div class="panel">
+        <h2>Contacts <span class="editable-tag" id="contactsCount">0</span></h2>
+        <div id="contactList"></div>
+        <button class="add-btn" onclick="addNewContact()">+ Add New Contact</button>
+      </div>
+      <div class="nav-bar">
+        <button class="back-btn" onclick="goToStep(1)">Back</button>
+        <button class="next-btn" onclick="goToStep(3)">Continue to Machines</button>
+      </div>
+    </div>
+
+    <!-- STEP 3: MACHINES -->
+    <div class="step-panel" id="step3">
+      <div class="hero">
+        <div class="eyebrow">Step 3 of 4</div>
+        <h1>Card Machines</h1>
+        <p>Manage machines, wire components, and assign products.</p>
+      </div>
+
+      <div class="panel">
+        <h2>Register New Machine</h2>
+        <div class="field-row">
+          <div class="field"><label>Card Number <span class="req">*</span></label><input type="text" id="newMachineNumber" placeholder="e.g., MC-01"></div>
+          <div class="field"><label>Card Make</label>
+            <select id="newMachineMake">
+              <option value="">Select...</option>
+              <option value="LMW">LMW</option>
+              <option value="Trutzschler">Trutzschler</option>
+              <option value="Rieter">Rieter</option>
+              <option value="Crosrol">Crosrol</option>
+              <option value="Marzoli">Marzoli</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Card Model</label><select id="newMachineModel"><option value="">Select...</option></select></div>
+          <div class="field"><label>Status</label>
+            <select id="newMachineStatus">
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+            </select>
+          </div>
+        </div>
+        <button class="gen-btn" onclick="registerNewMachine()">+ Register Machine</button>
+      </div>
+
+      <div class="panel">
+        <h2>All Machines <span class="editable-tag" id="machinesCount">0</span></h2>
+        <div id="machinesList"></div>
+      </div>
+
+      <div class="nav-bar">
+        <button class="back-btn" onclick="goToStep(2)">Back</button>
+        <button class="next-btn" onclick="showReview()">Review & Submit</button>
+      </div>
+    </div>
+
+    <!-- STEP 4: REVIEW -->
+    <div class="step-panel" id="step4">
+      <div class="hero">
+        <div class="eyebrow">Step 4 of 4</div>
+        <h1>Review & Save</h1>
+        <p>Review changes before saving to database.</p>
+      </div>
+      <div id="reviewSummary"></div>
+      <div class="review-block">
+        <h3>Contacts</h3>
+        <div id="reviewContacts"></div>
+      </div>
+      <div class="review-block">
+        <h3>Machines</h3>
+        <div id="reviewMachines"></div>
+      </div>
+      <div class="nav-bar">
+        <button class="back-btn" onclick="goToStep(3)">Back to Edit</button>
+        <button class="confirm-btn" onclick="saveToDatabase()">Save Data</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-icon" id="modalIcon">✓</div>
+    <h3 id="modalTitle">Success</h3>
+    <p id="modalMessage"></p>
+    <button class="btn-modal" onclick="closeModal()">OK</button>
+  </div>
+</div>
+
+<script>
+const API_BASE = window.API_BASE || 'http://localhost:8000/api';
+const AUTOSAVE_INTERVAL = 30000; // 30 seconds
+
+const MAKES = ["LMW","Trutzschler","Rieter","Crosrol","Marzoli","Other"];
+const MATERIALS = ["Cotton","Synthetic","Polyester","PC","CP","Recycle","Recycle Cotton"];
+const WIRE_PARTS = ["Cylinder","Doffer","Flat Tops","Lickerin","SFL","SFD","POS"];
+const WIRE_MAKES = ["LCC","TCC","GBC","ICC","Graph","Geron","Unirolls","Others"];
+
+// Tons options per wire part
+const TONS_OPTIONS = {
+  "Cylinder": ["600","700","800","900","1000","1100","1200","1200+"],
+  "Doffer": ["600","700","800","900","1000","1100","1200","1200+"],
+  "Flat Tops": ["500","600","700","800","900","1000","1000+"],
+  "Lickerin": ["250","300","350","400","400+"],
+  "SFL": ["250","300","350","400","400+"],
+  "SFD": ["500","600","700","800","900","1000","1000+"],
+  "POS": ["500","600","700","800","900","1000","1000+"]
+};
+
+// Map wire part names to product categories
+const PART_TO_CATEGORY = {
+  "Cylinder": "Cylinder Wire",
+  "Doffer": "Doffer Wire",
+  "Flat Tops": "Flat Tops",
+  "Lickerin": "Lickerin",
+  "SFL": "Cleaners",
+  "SFD": "Cleaners",
+  "POS": "POS"
+};
+
+// Products loaded from API
+let PRODUCTS = [
+  "CYLINDER WIRE P 2035 CE X 0.4 CENTURA",
+  "DOFFER WIRE M 4030 CE X 0.8 CENTURA",
+  "FLAT TOPS G1 PICCO DIAMOND32/1-79",
+  "C CLEANER SFD SYSTEM C-14 MK II",
+  "C CLEANER SFL 9 MK II",
+  "LICKERIN SCREEN INNER",
+  "POS SEGMENT WITH SEG.HOLDER"
+];
+
+let selectedCustomer = null;
+let existingContacts = [];
+let allMachines = []; // Combined existing + new machines
+let machineModels = [];
+let isDirectLink = false;
+let currentToken = null; // Secure token for direct links
+let hasUnsavedChanges = false;
+let lastSaveTime = Date.now();
+let machineIdCounter = 1;
+
+// Toast
+function showToast(message, type = 'info') {
+  const toast = document.getElementById('toast');
+  toast.textContent = message;
+  toast.className = 'toast ' + type + ' show';
+  setTimeout(() => toast.classList.remove('show'), 3000);
+}
+
+// Modal
+function showModal(title, message, isError = false) {
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalMessage').textContent = message;
+  const icon = document.getElementById('modalIcon');
+  icon.textContent = isError ? '✕' : '✓';
+  icon.className = isError ? 'modal-icon error' : 'modal-icon';
+  document.getElementById('modalOverlay').classList.add('show');
+}
+
+function closeModal() {
+  document.getElementById('modalOverlay').classList.remove('show');
+}
+
+// Mark data changed
+function markChanged() {
+  hasUnsavedChanges = true;
+  document.getElementById('autosaveStatus').textContent = 'Unsaved changes...';
+}
+
+// Load products from API
+async function loadProducts() {
+  try {
+    const res = await fetch(`${API_BASE}/products?limit=3000`);
+    if (res.ok) {
+      const products = await res.json();
+      PRODUCTS = products.map(p => p.product_name).filter(p => p);
+      console.log('Loaded', PRODUCTS.length, 'products from API');
+    }
+  } catch (e) {
+    console.log('Using default products');
+  }
+}
+
+// Initialize
+document.addEventListener('DOMContentLoaded', async () => {
+  await checkConnection();
+  await loadMachineModels();
+  await loadProducts();
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const token = urlParams.get('token');
+  const customerId = urlParams.get('customer_id'); // Legacy support
+
+  if (token) {
+    isDirectLink = true;
+    currentToken = token;
+    document.getElementById('railStep0').classList.add('hidden');
+    document.getElementById('backToSearch').style.display = 'none';
+    await loadCustomerFromToken(token);
+  } else if (customerId) {
+    // Legacy support - redirect to token-based URL would be better
+    isDirectLink = true;
+    document.getElementById('railStep0').classList.add('hidden');
+    document.getElementById('backToSearch').style.display = 'none';
+    await loadCustomerFromUrl(customerId);
+  } else {
+    document.getElementById('railStep0').classList.remove('hidden');
+    document.getElementById('railStep0').classList.add('active');
+    document.querySelector('[data-step="1"]').classList.remove('active');
+    document.getElementById('step1').classList.remove('active');
+    document.getElementById('step0').classList.add('active');
+    document.getElementById('backToSearch').style.display = 'inline-block';
+    await loadBranches();
+    await loadCustomers();
+  }
+
+  // Auto-save every 30 seconds
+  setInterval(autoSave, AUTOSAVE_INTERVAL);
+});
+
+async function checkConnection() {
+  try {
+    const res = await fetch(`${API_BASE}/stats`);
+    if (res.ok) {
+      document.getElementById('dbStatus').classList.add('connected');
+      document.getElementById('dbStatusText').textContent = 'Connected';
+    }
+  } catch (e) {
+    document.getElementById('dbStatusText').textContent = 'Disconnected';
+  }
+}
+
+async function loadBranches() {
+  try {
+    const res = await fetch(`${API_BASE}/branches`);
+    const branches = await res.json();
+    const select = document.getElementById('branchFilter');
+    branches.forEach(b => select.innerHTML += `<option value="${b.branch_id}">${b.branch_name}</option>`);
+  } catch (e) { console.log('Failed to load branches'); }
+}
+
+async function loadMachineModels() {
+  try {
+    const res = await fetch(`${API_BASE}/machine-models`);
+    machineModels = await res.json();
+    const select = document.getElementById('newMachineModel');
+    machineModels.forEach(m => select.innerHTML += `<option value="${m.model_code}">${m.model_code}</option>`);
+  } catch (e) { console.log('Failed to load models'); }
+}
+
+async function loadCustomers() {
+  const branchId = document.getElementById('branchFilter').value;
+  const search = document.getElementById('customerSearch').value;
+  let url = `${API_BASE}/customers?limit=50`;
+  if (branchId) url += `&branch_id=${branchId}`;
+  if (search) url += `&search=${encodeURIComponent(search)}`;
+
+  try {
+    const res = await fetch(url);
+    const customers = await res.json();
+    document.getElementById('customerCount').textContent = `${customers.length} found`;
+    const list = document.getElementById('customerList');
+    list.innerHTML = customers.length ? customers.map(c => `
+      <div class="customer-item" onclick="selectCustomer(${c.customer_id})">
+        <div class="name">${c.customer_name}</div>
+        <div class="meta">${c.legacy_customer_no || ''} | ${c.branch_name || ''}</div>
+      </div>
+    `).join('') : '<div class="loading">No customers found</div>';
+  } catch (e) {
+    document.getElementById('customerList').innerHTML = '<div class="loading">Failed to load</div>';
+  }
+}
+
+async function selectCustomer(customerId) {
+  const res = await fetch(`${API_BASE}/customers/${customerId}`);
+  selectedCustomer = await res.json();
+  document.querySelectorAll('.customer-item').forEach(el => el.classList.remove('selected'));
+  event.currentTarget.classList.add('selected');
+  document.getElementById('selectCustomerBtn').disabled = false;
+}
+
+async function loadCustomerFromUrl(customerId) {
+  const res = await fetch(`${API_BASE}/customers/${customerId}`);
+  if (res.ok) {
+    selectedCustomer = await res.json();
+    currentToken = selectedCustomer.link_token;
+    await proceedWithCustomer();
+  }
+}
+
+async function loadCustomerFromToken(token) {
+  const res = await fetch(`${API_BASE}/customers/by-token/${token}`);
+  if (res.ok) {
+    selectedCustomer = await res.json();
+    currentToken = token;
+    await proceedWithCustomer();
+  } else {
+    showToast('Invalid or expired link', 'error');
+    document.getElementById('step1').innerHTML = `
+      <div class="hero">
+        <h1>Invalid Link</h1>
+        <p>This data collection link is invalid or has expired. Please contact LCC for a new link.</p>
+      </div>
+    `;
+  }
+}
+
+async function proceedWithCustomer() {
+  document.getElementById('millName').textContent = selectedCustomer.customer_name;
+  document.getElementById('inp_millName').value = selectedCustomer.customer_name;
+  document.getElementById('inp_custNumber').value = selectedCustomer.legacy_customer_no || '';
+  document.getElementById('inp_location').value = selectedCustomer.sub_region || '';
+  document.getElementById('inp_branchName').value = selectedCustomer.branch_name || '';
+  document.getElementById('inp_engineer').value = selectedCustomer.engineer_name || '';
+
+  await loadExistingContacts();
+  await loadExistingMachines();
+  goToStep(1);
+}
+
+// CONTACTS
+async function loadExistingContacts() {
+  try {
+    const url = currentToken
+      ? `${API_BASE}/customers/by-token/${currentToken}/contacts`
+      : `${API_BASE}/customers/${selectedCustomer.customer_id}/contacts`;
+    const res = await fetch(url);
+    existingContacts = await res.json();
+    existingContacts.forEach(c => c.isExisting = true);
+    renderContacts();
+  } catch (e) {
+    existingContacts = [];
+    renderContacts();
+  }
+}
+
+function renderContacts() {
+  const list = document.getElementById('contactList');
+  const activeContacts = existingContacts.filter(c => !c.is_deleted);
+  document.getElementById('contactsCount').textContent = activeContacts.length;
+
+  if (existingContacts.length === 0) {
+    list.innerHTML = '<div class="loading">No contacts yet. Add one below.</div>';
+    return;
+  }
+
+  list.innerHTML = existingContacts.map((c, i) => `
+    <div class="contact-block ${c.is_deleted ? 'deleted' : ''}" data-index="${i}">
+      <div class="block-actions">
+        ${c.isExisting ? '<span class="existing-tag">Existing</span>' : '<span class="new-tag">New</span>'}
+        ${c.is_deleted
+          ? `<button class="btn-restore" onclick="restoreContact(${i})">Restore</button>`
+          : `<button class="btn-delete" onclick="deleteContact(${i})">Delete</button>`
+        }
+      </div>
+      <div class="field-row" style="margin-bottom:12px;">
+        <div class="field"><label>Name ${i === 0 ? '<span class="key-tag">Primary</span>' : ''}</label>
+          <input type="text" value="${c.person_name || ''}" ${c.is_deleted ? 'disabled' : ''} onchange="updateContact(${i}, 'person_name', this.value)"></div>
+        <div class="field"><label>Designation</label>
+          <input type="text" value="${c.designation || ''}" ${c.is_deleted ? 'disabled' : ''} onchange="updateContact(${i}, 'designation', this.value)"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Mobile</label>
+          <input type="tel" maxlength="10" value="${c.mobile_10 || ''}" ${c.is_deleted ? 'disabled' : ''} onchange="updateContact(${i}, 'mobile_10', this.value)"></div>
+        <div class="field"><label>Email</label>
+          <input type="email" value="${c.email || ''}" ${c.is_deleted ? 'disabled' : ''} onchange="updateContact(${i}, 'email', this.value)"></div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function addNewContact() {
+  existingContacts.push({ person_name: '', designation: '', mobile_10: '', email: '', isNew: true });
+  renderContacts();
+  markChanged();
+}
+
+function updateContact(index, field, value) {
+  existingContacts[index][field] = value;
+  markChanged();
+}
+
+function deleteContact(index) {
+  existingContacts[index].is_deleted = true;
+  renderContacts();
+  markChanged();
+  showToast('Contact marked for deletion', 'info');
+}
+
+function restoreContact(index) {
+  existingContacts[index].is_deleted = false;
+  renderContacts();
+  markChanged();
+}
+
+// MACHINES
+async function loadExistingMachines() {
+  try {
+    const url = currentToken
+      ? `${API_BASE}/customers/by-token/${currentToken}/machines`
+      : `${API_BASE}/customers/${selectedCustomer.customer_id}/machines`;
+    const res = await fetch(url);
+    const machines = await res.json();
+    allMachines = machines.map(m => ({
+      ...m,
+      localId: machineIdCounter++,
+      isExisting: true,
+      showWireParts: false,
+      wireParts: m.wireParts && m.wireParts.length > 0 ? m.wireParts : WIRE_PARTS.map(p => ({ name: p, notFitted: false, date: '', tons: '', make: '', spec: '' })),
+      products: m.products || []
+    }));
+    renderMachines();
+  } catch (e) {
+    allMachines = [];
+    renderMachines();
+  }
+}
+
+function registerNewMachine() {
+  const number = document.getElementById('newMachineNumber').value.trim();
+  const make = document.getElementById('newMachineMake').value;
+  const model = document.getElementById('newMachineModel').value;
+  const status = document.getElementById('newMachineStatus').value;
+
+  if (!number) {
+    showToast('Please fill Card Number', 'error');
+    return;
+  }
+
+  const machine = {
+    localId: machineIdCounter++,
+    machine_name: number,
+    card_make: make,
+    model_code: model,
+    mill_status: status === 'Active' ? 'RUNNING' : 'STOPPED',
+    process_type: '',
+    isNew: true,
+    showWireParts: false,
+    wireParts: WIRE_PARTS.map(p => ({ name: p, notFitted: false, date: '', tons: '', make: '', spec: '' })),
+    products: []
+  };
+
+  allMachines.push(machine);
+  renderMachines();
+
+  // Clear form
+  document.getElementById('newMachineNumber').value = '';
+  document.getElementById('newMachineMake').value = '';
+  document.getElementById('newMachineModel').value = '';
+  document.getElementById('newMachineStatus').value = 'Active';
+
+  showToast('Machine registered', 'success');
+  markChanged();
+}
+
+function renderMachines() {
+  const list = document.getElementById('machinesList');
+  const activeMachines = allMachines.filter(m => !m.is_deleted);
+  document.getElementById('machinesCount').textContent = activeMachines.length;
+
+  if (allMachines.length === 0) {
+    list.innerHTML = '<div class="loading">No machines yet. Register one above.</div>';
+    return;
+  }
+
+  const modelOptions = machineModels.map(m => `<option value="${m.model_code}">${m.model_code}</option>`).join('');
+  const materialOptions = MATERIALS.map(m => `<option value="${m}">${m}</option>`).join('');
+
+  list.innerHTML = allMachines.map((m, idx) => {
+    const statusClass = m.mill_status === 'RUNNING' ? 'active' : 'inactive';
+    const statusLabel = m.mill_status === 'RUNNING' ? 'Active' : 'Inactive';
+
+    // Wire parts HTML - with category-based specification dropdown
+    const wirePartsHtml = (m.wireParts || []).map((wp, wpIdx) => {
+      const tonsOptions = TONS_OPTIONS[wp.name] || ['500','600','700','800','900','1000','1000+'];
+      return `
+      <div class="wire-row ${wp.is_deleted ? 'deleted' : ''}" data-machine="${idx}" data-wire="${wpIdx}">
+        <div class="wire-row-head">
+          <span class="name">${wp.name}</span>
+          <div class="wire-row-actions">
+            <label class="not-fitted"><input type="checkbox" ${wp.notFitted ? 'checked' : ''} onchange="toggleWireNotFitted(${idx}, ${wpIdx}, this.checked)"> Not fitted</label>
+          </div>
+        </div>
+        <div class="wire-row-fields" style="${wp.notFitted || wp.is_deleted ? 'opacity:0.5;pointer-events:none;' : ''}">
+          <div class="field"><label>Last Change</label><input type="date" value="${wp.date || ''}" onchange="updateWirePart(${idx}, ${wpIdx}, 'date', this.value)"></div>
+          <div class="field"><label>Tons</label>
+            <select onchange="updateWirePart(${idx}, ${wpIdx}, 'tons', this.value)">
+              <option value="">Select...</option>
+              ${tonsOptions.map(t => `<option value="${t}" ${wp.tons === t ? 'selected' : ''}>${t}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field"><label>Make</label>
+            <select onchange="updateWirePart(${idx}, ${wpIdx}, 'make', this.value)">
+              <option value="">Select...</option>
+              ${WIRE_MAKES.map(wm => `<option value="${wm}" ${wp.make === wm ? 'selected' : ''}>${wm}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field wire-row-spec"><label>Specification (Product)</label>
+            <select id="spec-${idx}-${wpIdx}"
+                    onchange="updateWirePart(${idx}, ${wpIdx}, 'spec', this.value)"
+                    onfocus="loadSpecOptions(${idx}, ${wpIdx}, '${wp.name}')">
+              <option value="">Select ${wp.name} specification...</option>
+              ${wp.spec ? `<option value="${wp.spec}" selected>${wp.spec}</option>` : ''}
+            </select>
+          </div>
+        </div>
+      </div>
+    `}).join('');
+
+    return `
+      <div class="machine-block ${m.is_deleted ? 'deleted' : ''}" data-index="${idx}">
+        <div class="block-actions">
+          ${m.isExisting ? `<span class="existing-tag">ID: ${m.id}</span>` : '<span class="new-tag">New</span>'}
+          <span class="status-badge ${statusClass}">${statusLabel}</span>
+          ${m.is_deleted
+            ? `<button class="btn-restore" onclick="restoreMachine(${idx})">Restore</button>`
+            : `<button class="btn-delete" onclick="deleteMachine(${idx})">Delete</button>`
+          }
+        </div>
+
+        <div class="section-label" style="margin-top:0;">Machine Details</div>
+        <div class="field-row">
+          <div class="field"><label>Machine Name</label>
+            <input type="text" value="${m.machine_name || ''}" ${m.is_deleted ? 'disabled' : ''} onchange="updateMachine(${idx}, 'machine_name', this.value)"></div>
+          <div class="field"><label>Model</label>
+            <select ${m.is_deleted ? 'disabled' : ''} onchange="updateMachine(${idx}, 'model_code', this.value)">
+              <option value="">Select...</option>${modelOptions.replace(`value="${m.model_code}"`, `value="${m.model_code}" selected`)}
+            </select></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Status</label>
+            <select ${m.is_deleted ? 'disabled' : ''} onchange="updateMachine(${idx}, 'mill_status', this.value)">
+              <option value="RUNNING" ${m.mill_status === 'RUNNING' ? 'selected' : ''}>Active (Running)</option>
+              <option value="STOPPED" ${m.mill_status === 'STOPPED' ? 'selected' : ''}>Inactive (Stopped)</option>
+            </select></div>
+          <div class="field"><label>Process</label>
+            <select ${m.is_deleted ? 'disabled' : ''} onchange="updateMachine(${idx}, 'process_type', this.value)">
+              <option value="">Select...</option>
+              ${materialOptions.replace(`value="${m.process_type}"`, `value="${m.process_type}" selected`)}
+            </select></div>
+        </div>
+
+        <div class="wire-section">
+          <div class="section-label" style="cursor:pointer;" onclick="toggleWireSection(${idx})">
+            <span>Wire Components</span>
+            <button class="view-parts-btn" id="viewPartsBtn-${idx}">View Parts ▼</button>
+          </div>
+          <div class="wire-parts-list" id="wireParts-${idx}" style="display:${m.showWireParts ? 'block' : 'none'};">${wirePartsHtml}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function updateMachine(idx, field, value) {
+  allMachines[idx][field] = value;
+  markChanged();
+}
+
+function deleteMachine(idx) {
+  allMachines[idx].is_deleted = true;
+  renderMachines();
+  markChanged();
+  showToast('Machine marked for deletion', 'info');
+}
+
+function restoreMachine(idx) {
+  allMachines[idx].is_deleted = false;
+  renderMachines();
+  markChanged();
+}
+
+// Wire Parts
+function updateWirePart(machineIdx, wireIdx, field, value) {
+  allMachines[machineIdx].wireParts[wireIdx][field] = value;
+  markChanged();
+}
+
+function toggleWireNotFitted(machineIdx, wireIdx, checked) {
+  allMachines[machineIdx].wireParts[wireIdx].notFitted = checked;
+  if (checked) {
+    allMachines[machineIdx].wireParts[wireIdx].date = '';
+    allMachines[machineIdx].wireParts[wireIdx].tons = '';
+    allMachines[machineIdx].wireParts[wireIdx].make = '';
+    allMachines[machineIdx].wireParts[wireIdx].spec = '';
+  }
+  renderMachines();
+  markChanged();
+}
+
+function addWirePart(machineIdx) {
+  const partName = prompt('Enter wire part name:');
+  if (!partName || !partName.trim()) return;
+
+  allMachines[machineIdx].wireParts.push({
+    name: partName.trim(),
+    notFitted: false,
+    date: '',
+    tons: '',
+    make: '',
+    spec: '',
+    isCustom: true
+  });
+  renderMachines();
+  showToast('Wire part added', 'success');
+  markChanged();
+}
+
+function removeWirePart(machineIdx, wireIdx) {
+  if (!confirm('Remove this wire part?')) return;
+  allMachines[machineIdx].wireParts.splice(wireIdx, 1);
+  renderMachines();
+  showToast('Wire part removed', 'success');
+  markChanged();
+}
+
+
+// Toggle wire parts section visibility
+function toggleWireSection(machineIdx) {
+  const wireList = document.getElementById(`wireParts-${machineIdx}`);
+  const btn = document.getElementById(`viewPartsBtn-${machineIdx}`);
+  const isVisible = wireList.style.display !== 'none';
+
+  wireList.style.display = isVisible ? 'none' : 'block';
+  btn.textContent = isVisible ? 'View Parts ▼' : 'Hide Parts ▲';
+  allMachines[machineIdx].showWireParts = !isVisible;
+}
+
+// Load specification options for dropdown
+let specCache = {};
+let specLoadingFor = {};
+
+async function loadSpecOptions(machineIdx, wireIdx, partName) {
+  const selectId = `spec-${machineIdx}-${wireIdx}`;
+  const select = document.getElementById(selectId);
+  const category = PART_TO_CATEGORY[partName] || partName;
+
+  // Prevent multiple simultaneous loads
+  if (specLoadingFor[selectId]) return;
+
+  // Check if already loaded
+  if (specCache[category]) {
+    populateSpecDropdown(select, specCache[category], partName);
+    return;
+  }
+
+  specLoadingFor[selectId] = true;
+  const currentValue = select.value;
+
+  // Show loading
+  select.innerHTML = '<option value="">Loading...</option>';
+  if (currentValue) {
+    select.innerHTML += `<option value="${currentValue}" selected>${currentValue}</option>`;
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/products/by-category?category=${encodeURIComponent(category)}&limit=200`);
+    if (res.ok) {
+      const products = await res.json();
+      specCache[category] = products;
+      populateSpecDropdown(select, products, partName, currentValue);
+    }
+  } catch (e) {
+    console.log('Spec load error:', e);
+    select.innerHTML = `<option value="">Failed to load</option>`;
+    if (currentValue) {
+      select.innerHTML += `<option value="${currentValue}" selected>${currentValue}</option>`;
+    }
+  } finally {
+    specLoadingFor[selectId] = false;
+  }
+}
+
+function populateSpecDropdown(select, products, partName, currentValue) {
+  const selectedValue = currentValue || select.value;
+
+  let options = `<option value="">Select ${partName} spec...</option>`;
+  products.forEach(p => {
+    const name = p.product_name || p;
+    const price = p.base_price ? ` (₹${p.base_price.toLocaleString()})` : '';
+    const selected = name === selectedValue ? 'selected' : '';
+    options += `<option value="${name}" title="${name}${price}" ${selected}>${name}${price}</option>`;
+  });
+
+  // Add current value if not in list
+  if (selectedValue && !products.find(p => p.product_name === selectedValue)) {
+    options += `<option value="${selectedValue}" title="${selectedValue}" selected>${selectedValue}</option>`;
+  }
+
+  select.innerHTML = options;
+  select.title = selectedValue || 'Select specification';
+}
+
+// Navigation
+function goToStep(step) {
+  document.querySelectorAll('.step-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('step' + step).classList.add('active');
+  document.querySelectorAll('.rail-step').forEach(r => {
+    const s = parseInt(r.dataset.step);
+    r.classList.toggle('active', s === step);
+    r.classList.toggle('done', s < step);
+  });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// Review
+function showReview() {
+  // Filter contacts with actual data
+  const validContacts = existingContacts.filter(c => c.person_name || c.contact_id);
+  const contactsToAdd = validContacts.filter(c => c.isNew && !c.is_deleted).length;
+  const contactsToUpdate = validContacts.filter(c => c.isExisting && !c.is_deleted).length;
+  const contactsToDelete = validContacts.filter(c => c.isExisting && c.is_deleted).length;
+
+  // Filter machines with actual data
+  const validMachines = allMachines.filter(m => m.machine_name || m.id);
+  const machinesToAdd = validMachines.filter(m => m.isNew && !m.is_deleted).length;
+  const machinesToUpdate = validMachines.filter(m => m.isExisting && !m.is_deleted).length;
+  const machinesToDelete = validMachines.filter(m => m.isExisting && m.is_deleted).length;
+
+  // Summary
+  const customerName = selectedCustomer ? selectedCustomer.customer_name : 'Unknown Customer';
+  document.getElementById('reviewSummary').innerHTML = `
+    <div class="summary-box">
+      <h4>Changes Summary for: ${customerName}</h4>
+      <p><b>Contacts:</b> ${contactsToAdd} new, ${contactsToUpdate} update, ${contactsToDelete} delete</p>
+      <p><b>Machines:</b> ${machinesToAdd} new, ${machinesToUpdate} update, ${machinesToDelete} delete</p>
+    </div>
+  `;
+
+  // Contacts review
+  let contactsHtml = '';
+  if (validContacts.length === 0) {
+    contactsHtml = '<div style="color:var(--ink-soft);font-size:13px;padding:10px 0;">No contacts added yet.</div>';
+  } else {
+    contactsHtml = validContacts.map(c => {
+      let status = '';
+      if (c.is_deleted) {
+        status = '<span style="color:var(--danger);font-weight:600;">[DELETE]</span>';
+      } else if (c.isNew) {
+        status = '<span style="color:var(--success);font-weight:600;">[NEW]</span>';
+      } else {
+        status = '<span style="color:var(--brass);font-weight:600;">[UPDATE]</span>';
+      }
+      return `
+        <div style="padding:10px 0;border-bottom:1px solid var(--line);">
+          ${status}
+          <span style="margin-left:8px;font-weight:600;">${c.person_name || '(No name)'}</span>
+          <span style="color:var(--ink-soft);margin-left:8px;">${c.designation || ''}</span>
+          <br>
+          <span style="font-size:12px;color:var(--ink-soft);">
+            ${c.mobile_10 ? '📱 ' + c.mobile_10 : ''}
+            ${c.email ? ' | ✉️ ' + c.email : ''}
+          </span>
+        </div>`;
+    }).join('');
+  }
+  document.getElementById('reviewContacts').innerHTML = contactsHtml;
+
+  // Machines review
+  let machinesHtml = '';
+  if (validMachines.length === 0) {
+    machinesHtml = '<div style="color:var(--ink-soft);font-size:13px;padding:10px 0;">No machines added yet.</div>';
+  } else {
+    machinesHtml = validMachines.map(m => {
+      let status = '';
+      if (m.is_deleted) {
+        status = '<span style="color:var(--danger);font-weight:600;">[DELETE]</span>';
+      } else if (m.isNew) {
+        status = '<span style="color:var(--success);font-weight:600;">[NEW]</span>';
+      } else {
+        status = '<span style="color:var(--brass);font-weight:600;">[UPDATE]</span>';
+      }
+      const wirePartsWithData = (m.wireParts || []).filter(w => !w.notFitted && (w.spec || w.make || w.tons)).length;
+      const statusBadge = m.mill_status === 'RUNNING'
+        ? '<span style="background:var(--success-soft);color:var(--success);padding:2px 8px;border-radius:10px;font-size:10px;margin-left:8px;">Active</span>'
+        : '<span style="background:var(--danger-soft);color:var(--danger);padding:2px 8px;border-radius:10px;font-size:10px;margin-left:8px;">Inactive</span>';
+
+      return `
+        <div style="padding:12px 0;border-bottom:1px solid var(--line);">
+          ${status}
+          <span style="margin-left:8px;font-weight:600;">${m.machine_name || '(No name)'}</span>
+          <span style="color:var(--ink-soft);margin-left:8px;">${m.model_code || ''}</span>
+          ${statusBadge}
+          <br>
+          <span style="font-size:12px;color:var(--ink-soft);">
+            ${wirePartsWithData} wire parts configured
+          </span>
+        </div>`;
+    }).join('');
+  }
+  document.getElementById('reviewMachines').innerHTML = machinesHtml;
+
+  goToStep(4);
+}
+
+// Auto-save
+async function autoSave() {
+  if (!hasUnsavedChanges || !selectedCustomer) return;
+
+  const indicator = document.getElementById('autosaveIndicator');
+  const statusEl = document.getElementById('autosaveStatus');
+
+  indicator.classList.add('saving');
+  indicator.classList.remove('error');
+  statusEl.textContent = 'Saving...';
+
+  try {
+    const data = collectAllData();
+    const res = await fetch(`${API_BASE}/autosave`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+
+    if (res.ok) {
+      hasUnsavedChanges = false;
+      lastSaveTime = Date.now();
+      indicator.classList.remove('saving', 'error');
+      statusEl.textContent = 'Saved just now';
+      setTimeout(() => {
+        if (!hasUnsavedChanges) {
+          const secs = Math.floor((Date.now() - lastSaveTime) / 1000);
+          if (secs < 60) statusEl.textContent = `Saved ${secs}s ago`;
+          else statusEl.textContent = `Saved ${Math.floor(secs/60)}m ago`;
+        }
+      }, 5000);
+    } else {
+      throw new Error('Save failed');
+    }
+  } catch (e) {
+    indicator.classList.remove('saving');
+    indicator.classList.add('error');
+    statusEl.textContent = 'Save failed (will retry)';
+    console.error('Auto-save error:', e);
+  }
+}
+
+function collectAllData() {
+  return {
+    customer_id: selectedCustomer.customer_id,
+    customer_name: selectedCustomer.customer_name,
+    customer_number: selectedCustomer.legacy_customer_no,
+    location: selectedCustomer.sub_region,
+    branch_name: selectedCustomer.branch_name,
+    engineer_name: selectedCustomer.engineer_name,
+    spindles: parseInt(document.getElementById('inp_spindles').value) || null,
+    rotors: parseInt(document.getElementById('inp_rotors').value) || null,
+    airjet_drums: parseInt(document.getElementById('inp_airjet').value) || null,
+    contacts: existingContacts.map(c => ({
+      contact_id: c.contact_id || null,
+      person_name: c.person_name,
+      designation: c.designation,
+      mobile_10: c.mobile_10,
+      email: c.email,
+      is_deleted: c.is_deleted || false,
+      is_new: c.isNew || false
+    })),
+    machines: allMachines.map(m => ({
+      id: m.id || null,
+      machine_name: m.machine_name,
+      model_code: m.model_code,
+      mill_status: m.mill_status,
+      process_type: m.process_type,
+      is_deleted: m.is_deleted || false,
+      is_new: m.isNew || false,
+      wireParts: m.wireParts,
+      products: m.products
+    })),
+    timestamp: new Date().toISOString()
+  };
+}
+
+// Final save to database
+async function saveToDatabase() {
+  const data = collectAllData();
+
+  try {
+    const res = await fetch(`${API_BASE}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+
+    if (res.ok) {
+      const result = await res.json();
+      hasUnsavedChanges = false;
+      showModal('Saved Successfully!',
+        `Contacts: ${result.contacts_added || 0} added, ${result.contacts_updated || 0} updated, ${result.contacts_deleted || 0} deleted\n\nMachines: ${result.machines_added || 0} added, ${result.machines_updated || 0} updated, ${result.machines_deleted || 0} deleted`);
+
+      // Reload data
+      await loadExistingContacts();
+      await loadExistingMachines();
+      goToStep(1);
+    } else {
+      const err = await res.json();
+      showToast('Error: ' + (err.detail || 'Failed to save'), 'error');
+    }
+  } catch (e) {
+    showToast('Failed to save. Is the server running?', 'error');
+  }
+}
+</script>
+</body>
+</html>

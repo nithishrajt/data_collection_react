@@ -1,0 +1,13 @@
+
+{
+  "name": "lcc-data-collection-frontend",
+  "version": "1.0.0",
+  "description": "LCC Mill Data Collection Frontend",
+  "scripts": {
+    "start": "npx serve public -l 3001",
+    "dev": "npx serve public -l 3001"
+  },
+  "devDependencies": {
+    "serve": "^14.2.0"
+  }
+}
